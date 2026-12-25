@@ -15,7 +15,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Header, status
 from pydantic import BaseModel, Field
 from redis import Redis
 from sqlalchemy.orm import Session
@@ -62,9 +62,14 @@ def publish_event(
 
 @router.post("/events", status_code=status.HTTP_204_NO_CONTENT)
 def record_event(
-    body: ClientEventIn, user_id: uuid.UUID = Depends(current_user_id), r: Redis = Depends(get_redis),
+    body: ClientEventIn, idempotency_key: str | None = Header(None), user_id: uuid.UUID = Depends(current_user_id),
+    r: Redis = Depends(get_redis),
     db: Session = Depends(get_db), settings: Settings = Depends(get_settings),
 ) -> None:
+    if idempotency_key:
+        key = f"idem:event:{user_id}:{idempotency_key.strip()}"
+        if not r.set(key, "1", nx=True, ex=86400):
+            return
     if not settings.events_via_queue:
         try:
             db.add(PlayEvent(

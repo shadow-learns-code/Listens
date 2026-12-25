@@ -82,6 +82,14 @@ def test_play_start_is_published_to_the_stream(env, queue_mode):
     assert "ms_played" not in fields and "reason" not in fields  # omitted, not sent as empty strings
 
 
+def test_idempotency_key_deduplicates_a_replayed_event(env, queue_mode):
+    tid, *_ = seed(env, "Song")
+    headers = {**h(env), "Idempotency-Key": "event-123"}
+    assert env.client.post("/events", json={"event_type": "play_start", "track_id": tid}, headers=headers).status_code == 204
+    assert env.client.post("/events", json={"event_type": "play_start", "track_id": tid}, headers=headers).status_code == 204
+    assert len(env.redis.xrange(STREAM)) == 1
+
+
 def test_play_end_carries_ms_played(env, queue_mode):
     tid, *_ = seed(env, "Song")
     r = env.client.post("/events", json={"event_type": "play_end", "track_id": tid, "ms_played": 42000}, headers=h(env))

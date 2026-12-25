@@ -1,13 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import GlassPreference from "@/components/GlassPreference";
 import InstallCapture from "@/components/InstallCapture";
 import ServiceWorker from "@/components/ServiceWorker";
 import WakingBanner from "@/components/WakingBanner";
 import "./globals.css";
-
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Shadow Listens",
@@ -30,7 +26,7 @@ export const viewport: Viewport = { themeColor: "#0c0d11", width: "device-width"
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="en">
       <body>
         <GlassPreference />
         <ServiceWorker />

@@ -71,6 +71,7 @@ def test_bad_file_is_retried_then_marked_failed_with_reason(env):
     assert t.status == "failed" and "Not a readable media file" in t.error
     assert env.redis.xlen(jobs.STREAM) == 0  # finished jobs are removed
     assert env.redis.xpending(jobs.STREAM, jobs.GROUP)["pending"] == 0
+    assert env.redis.xlen(jobs.DLQ_STREAM) == 1
 
 
 def test_sweep_requeues_lost_jobs_but_not_queued_or_fresh_ones(env):
@@ -111,6 +112,7 @@ def test_malformed_job_is_dropped_not_retried(env):
         (_, msgs), = env.redis.xreadgroup(jobs.GROUP, "w1", {jobs.STREAM: ">"}, count=1)
         jobs.handle_message(env.redis, env.sessions, env.s3, env.cfg, *msgs[0])
     assert env.redis.xlen(jobs.STREAM) == 0
+    assert env.redis.xlen(jobs.DLQ_STREAM) == 2
     assert env.redis.xpending(jobs.STREAM, jobs.GROUP)["pending"] == 0
 
 

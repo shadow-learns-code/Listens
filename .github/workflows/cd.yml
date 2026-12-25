@@ -1,0 +1,76 @@
+name: CD
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push images
+        env:
+          REGISTRY: ghcr.io/${{ github.repository }}
+          TAG: ${{ github.sha }}
+        run: |
+          REGISTRY="${REGISTRY,,}"
+          for service in auth catalogue stream worker events recommender; do
+            docker build -t "$REGISTRY/$service:$TAG" -f "services/$service/Dockerfile" .
+            docker push "$REGISTRY/$service:$TAG"
+          done
+          docker build -t "$REGISTRY/frontend:$TAG" frontend
+          docker push "$REGISTRY/frontend:$TAG"
+          docker build -t "$REGISTRY/migrate:$TAG" -f migrations/Dockerfile .
+          docker push "$REGISTRY/migrate:$TAG"
+      - uses: azure/setup-kubectl@v4
+      - name: Configure Kubernetes
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          REGISTRY="${REGISTRY,,}"
+          mkdir -p "$RUNNER_TEMP/.kube"
+          printf '%s' "$KUBE_CONFIG" | base64 -d > "$RUNNER_TEMP/.kube/config"
+          echo "KUBECONFIG=$RUNNER_TEMP/.kube/config" >> "$GITHUB_ENV"
+      - name: Apply and rollout
+        env:
+          REGISTRY: ghcr.io/${{ github.repository }}
+          TAG: ${{ github.sha }}
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          STREAM_SIGNING_SECRET: ${{ secrets.STREAM_SIGNING_SECRET }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          S3_ACCESS_KEY: ${{ secrets.S3_ACCESS_KEY }}
+          S3_SECRET_KEY: ${{ secrets.S3_SECRET_KEY }}
+        run: |
+          kubectl create secret generic listens-secrets -n shadow-listens \
+            --from-literal=POSTGRES_USER="$POSTGRES_USER" \
+            --from-literal=POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
+            --from-literal=POSTGRES_DB="$POSTGRES_DB" \
+            --from-literal=DATABASE_URL="postgresql+psycopg2://$POSTGRES_USER:$POSTGRES_PASSWORD@postgres:5432/$POSTGRES_DB" \
+            --from-literal=JWT_SECRET="$JWT_SECRET" \
+            --from-literal=STREAM_SIGNING_SECRET="$STREAM_SIGNING_SECRET" \
+            --from-literal=WEBHOOK_SECRET="$WEBHOOK_SECRET" \
+            --from-literal=S3_ACCESS_KEY="$S3_ACCESS_KEY" \
+            --from-literal=S3_SECRET_KEY="$S3_SECRET_KEY" \
+            --dry-run=client -o yaml | kubectl apply -f -
+          kubectl create secret generic auth-secrets -n shadow-listens \
+            --from-literal=RESEND_API_KEY="$RESEND_API_KEY" \
+            --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply -f k8s/base.yaml
+          for service in auth catalogue stream worker events recommender frontend; do
+            kubectl -n shadow-listens set image "deployment/$service" "$service=$REGISTRY/$service:$TAG"
+          done
+          kubectl -n shadow-listens set image job/migrate migrate="$REGISTRY/migrate:$TAG"
+          kubectl -n shadow-listens rollout status deployment/auth deployment/catalogue deployment/stream deployment/worker deployment/events deployment/recommender deployment/frontend

@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=None, extra="ignore")
 
     database_url: str = "sqlite+pysqlite:///:memory:"
+    database_pool_size: int = 10
+    database_max_overflow: int = 20
+    database_pool_timeout: int = 30
+    database_pool_recycle: int = 1800
     redis_url: str = "redis://localhost:6379/0"
     # Play events are written straight to Postgres by the catalogue so history is current the moment
     # a song starts (the Render free tier cannot run the always-on consumer; its daily tick left
@@ -20,6 +24,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = 15
     refresh_token_ttl_days: int = 7
+    password_reset_ttl_minutes: int = 30
+    password_reset_base_url: str = "http://localhost:8080/reset-password"
+    resend_api_key: str | None = None
+    resend_from_email: str = "Shadow Listens <onboarding@resend.dev>"
 
     cors_origins: str = "http://localhost:3000"
 
@@ -37,6 +45,7 @@ class Settings(BaseSettings):
     # Streaming: URLs are HMAC-signed and expire. Separate secret from the JWT one so a leak
     # of one doesn't compromise the other.
     stream_signing_secret: str = "dev-only-stream-secret-dev-only-stream-secret"
+    webhook_secret: str = "dev-only-webhook-secret"
     stream_public_prefix: str = "/api/stream"  # where the gateway mounts the stream service
     cover_url_ttl_seconds: int = 24 * 3600
     max_upload_mb: int = 500

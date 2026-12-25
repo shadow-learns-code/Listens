@@ -23,6 +23,7 @@ from .analytics import router as analytics_router
 from .events import router as events_router
 from .library import router as library_router
 from .processing_api import router as processing_router
+from .webhooks import router as webhooks_router
 from .schemas import (
     AlbumCardOut, AlbumDetail, AlbumHit, AlbumRef, ArtistDetail, ArtistRef, LyricsOut, PlaylistHit, SearchOut,
     TrackOut, UploadOut,
@@ -44,6 +45,7 @@ app.include_router(events_router)
 app.include_router(analytics_router)
 app.include_router(uploads_mod.router)
 app.include_router(processing_router)
+app.include_router(webhooks_router)
 
 ALLOWED_EXT = ingest.ALLOWED_EXT
 CHUNK = 1024 * 1024

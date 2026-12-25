@@ -40,6 +40,7 @@ CACHE_CONTROL = {".m3u8": "public, max-age=3600, must-revalidate", ".ts": "publi
 COVER_CACHE_CONTROL = "public, max-age=86400"
 
 STREAM = "jobs:transcode"
+DLQ_STREAM = "jobs:transcode:dlq"
 GROUP = "transcoders"
 MAX_ATTEMPTS = 3
 CLAIM_IDLE_MS = 10 * 60 * 1000  # a job unacked this long belongs to a dead worker
@@ -164,6 +165,7 @@ def handle_message(r: Redis, sessions: sessionmaker, s3, settings: Settings, msg
         track_id, attempt = uuid.UUID(fields["track_id"]), int(fields.get("attempt", 0))
     except (KeyError, ValueError):
         log.error("dropping malformed job %s: %r", msg_id, fields)  # poison message: never retry
+        r.xadd(DLQ_STREAM, {**fields, "error": "malformed job"})
         r.xack(STREAM, GROUP, msg_id)
         r.xdel(STREAM, msg_id)
         return
@@ -182,6 +184,9 @@ def handle_message(r: Redis, sessions: sessionmaker, s3, settings: Settings, msg
                     update(Track).where(Track.id == track_id).values(status="failed", error=str(exc)[:1000])
                 )
                 db.commit()
+                r.xadd(DLQ_STREAM, {
+                    "track_id": str(track_id), "attempt": str(attempt + 1), "error": str(exc)[:1000],
+                })
     r.xack(STREAM, GROUP, msg_id)
     r.xdel(STREAM, msg_id)
 

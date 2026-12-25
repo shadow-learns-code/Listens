@@ -65,6 +65,7 @@ def test_unknown_event_type_dropped_after_max_attempts(env):
     with env.sessions_() as db:
         assert db.query(PlayEvent).count() == 0
     assert env.redis.xlen(consumer.STREAM) == 0  # not retried again: give up for good
+    assert env.redis.xlen(consumer.DLQ_STREAM) == 1
     assert env.redis.xpending(consumer.STREAM, consumer.GROUP)["pending"] == 0
 
 

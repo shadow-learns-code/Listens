@@ -7,6 +7,8 @@ import time
 
 from listens_common.config import get_settings
 from listens_common.db import get_sessionmaker
+from listens_common.resilience import redis_lock
+from listens_common.web import get_redis
 
 from . import train
 
@@ -17,14 +19,19 @@ log = logging.getLogger("recommender")
 def run_forever() -> None:
     settings = get_settings()
     sessions = get_sessionmaker()
+    r = get_redis()
     interval_s = settings.recommender_train_interval_hours * 3600
 
     while True:
-        try:
-            with sessions() as db:
-                train.train(db)
-        except Exception:  # noqa: BLE001 - a failed training run must never kill the loop
-            log.exception("ALS training run failed; will retry next cycle")
+        with redis_lock(r, "recommender:training", ttl_seconds=2 * 60 * 60) as acquired:
+            if not acquired:
+                log.info("another recommender instance holds the training lock")
+            else:
+                try:
+                    with sessions() as db:
+                        train.train(db)
+                except Exception:  # noqa: BLE001 - a failed training run must never kill the loop
+                    log.exception("ALS training run failed; will retry next cycle")
         time.sleep(interval_s)
 
 

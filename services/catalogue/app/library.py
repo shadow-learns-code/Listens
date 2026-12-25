@@ -59,8 +59,14 @@ def _get_visible_playlist(db: Session, playlist_id: uuid.UUID, user_id: uuid.UUI
     return p
 
 
-def _get_editable_playlist(db: Session, playlist_id: uuid.UUID, user_id: uuid.UUID) -> Playlist:
+def _get_editable_playlist(
+    db: Session, playlist_id: uuid.UUID, user_id: uuid.UUID, *, lock: bool = False,
+) -> Playlist:
     p = _get_visible_playlist(db, playlist_id, user_id)
+    if lock:
+        p = db.scalar(select(Playlist).where(Playlist.id == playlist_id).with_for_update())
+        if p is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Playlist not found")
     if p.owner_id != user_id and not p.is_collaborative:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the owner can edit this playlist")
     return p
@@ -139,7 +145,7 @@ def add_track(
     playlist_id: uuid.UUID, body: AddTrackIn, user_id: uuid.UUID = Depends(current_user_id),
     db: Session = Depends(get_db), settings: Settings = Depends(get_settings), r: Redis = Depends(get_redis),
 ) -> PlaylistTrackOut:
-    p = _get_editable_playlist(db, playlist_id, user_id)
+    p = _get_editable_playlist(db, playlist_id, user_id, lock=True)
     track = db.get(Track, body.track_id)
     if track is None or track.status != "ready":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Track not found")
@@ -178,9 +184,10 @@ def move_track(
 ) -> list[PlaylistTrackOut]:
     """Move one track to `to_index` (0-based) and renumber the rest. Simple full-renumber
     approach - fine at personal-playlist sizes, not optimised for huge playlists."""
-    p = _get_editable_playlist(db, playlist_id, user_id)
+    p = _get_editable_playlist(db, playlist_id, user_id, lock=True)
     rows = list(db.scalars(
-        select(PlaylistTrack).where(PlaylistTrack.playlist_id == playlist_id).order_by(PlaylistTrack.position, PlaylistTrack.id)
+        select(PlaylistTrack).where(PlaylistTrack.playlist_id == playlist_id)
+        .order_by(PlaylistTrack.position, PlaylistTrack.id).with_for_update()
     ))
     moving = next((r for r in rows if r.id == playlist_track_id), None)
     if moving is None:

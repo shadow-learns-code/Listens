@@ -53,6 +53,9 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
       )}
       <div><label htmlFor="password" className="mb-1 block text-sm text-muted">Password</label>
         <input id="password" type="password" className={field} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "register" ? 8 : 1} value={f.password} onChange={set("password")} /></div>
+      {mode === "login" && (
+        <p className="text-right text-sm"><Link className="text-accent underline" href="/forgot-password">Forgot password?</Link></p>
+      )}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <button disabled={busy} data-testid="auth-submit" className="w-full rounded-full bg-accent py-2.5 font-semibold text-ink disabled:opacity-50">
         {busy ? (

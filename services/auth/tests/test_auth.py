@@ -1,4 +1,7 @@
 import time
+import re
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
 import jwt
 
@@ -129,3 +132,61 @@ def test_sessions_endpoints_require_auth(client):
 
 def test_health(client):
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_password_reset_link_is_single_use_and_revokes_sessions(client, registered, tokens):
+    settings = get_settings()
+    settings.resend_api_key = "test-key"
+    calls = []
+
+    async def send(params, options):
+        calls.append((params, options))
+        return {"id": "test-email"}
+
+    with patch("app.main.resend.Emails.send_async", new=send):
+        assert client.post("/forgot-password", json={"email": USER["email"]}).status_code == 204
+    assert len(calls) == 1
+    params, options = calls[0]
+    reset_url = re.search(r'href="([^"]+)"', params["html"]).group(1)
+    assert options["idempotency_key"].startswith("password-reset/")
+    token = parse_qs(urlparse(reset_url).query)["token"][0]
+    assert client.post("/reset-password", json={"token": token, "password": "new password"}).status_code == 204
+    assert client.post("/reset-password", json={"token": token, "password": "another password"}).status_code == 400
+    assert client.post("/login", json={"identifier": USER["username"], "password": USER["password"]}).status_code == 401
+    assert client.post("/login", json={"identifier": USER["username"], "password": "new password"}).status_code == 200
+    assert client.get("/me", headers=auth(tokens)).status_code == 401
+    assert client.post("/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code == 401
+
+
+def test_forgot_password_does_not_reveal_unknown_email(client):
+    calls = []
+
+    async def send(*_args):
+        calls.append(True)
+
+    with patch("app.main.resend.Emails.send_async", new=send):
+        assert client.post("/forgot-password", json={"email": "ghost@example.com"}).status_code == 204
+    assert calls == []
+
+
+def test_password_reset_is_rate_limited(client):
+    for _ in range(3):
+        assert client.post("/reset-password", json={"token": "bad", "password": "new password"}).status_code == 400
+    response = client.post("/reset-password", json={"token": "bad", "password": "new password"})
+    assert response.status_code == 429
+    assert "Retry-After" in response.headers
+
+
+def test_forgot_password_is_rate_limited(client):
+    assert client.post("/forgot-password", json={"email": "ghost@example.com"}).status_code == 204
+    assert client.post("/forgot-password", json={"email": "ghost@example.com"}).status_code == 429
+    for key in client.redis.keys("rate:forgot:cooldown:*"):
+        client.redis.delete(key)
+    assert client.post("/forgot-password", json={"email": "ghost@example.com"}).status_code == 204
+    for key in client.redis.keys("rate:forgot:cooldown:*"):
+        client.redis.delete(key)
+    assert client.post("/forgot-password", json={"email": "ghost@example.com"}).status_code == 204
+    for key in client.redis.keys("rate:forgot:cooldown:*"):
+        client.redis.delete(key)
+    response = client.post("/forgot-password", json={"email": "ghost@example.com"})
+    assert response.status_code == 429

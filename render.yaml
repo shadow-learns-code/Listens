@@ -67,6 +67,12 @@ services:
     envVars:
       - key: PORT
         value: "8000"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        value: Shadow Listens <onboarding@resend.dev>
+      - key: PASSWORD_RESET_BASE_URL
+        sync: false
 
   - type: web
     name: shadow-listens-catalogue

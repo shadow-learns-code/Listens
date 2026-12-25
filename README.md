@@ -78,6 +78,23 @@ Open **http://localhost:8080**, register, go to **Upload**, and add a few files.
 
 Scale transcoding with more workers: `docker compose up --scale worker=3`.
 
+### Architecture patterns implemented
+
+- **Infrastructure:** Docker Compose, nginx reverse proxy/API gateway, Kubernetes DNS/service discovery,
+  replica load balancing, HPA, and CI/CD workflows.
+- **Resilience:** bounded retries with exponential backoff/jitter, circuit breakers, request timeouts,
+  idempotency keys, and Redis/Postgres race protections.
+- **Messaging:** Redis Streams queues, consumer groups, at-least-once delivery, dead-letter streams,
+  Redis Pub/Sub, authenticated Server-Sent Events, cron ticks, and the upload/transcode saga.
+- **Data:** Postgres/Redis, tuned connection pools, indexes, pessimistic playlist locks, Redis
+  distributed locks, atomic worker claims, and eventual-consistency analytics.
+- **Integrations:** generic HMAC-authenticated webhook ingestion and local password-reset links.
+
+Read replicas, sharding, partitioning, WebSockets, WhatsApp templates, Meta Graph API, and QStash
+are intentionally not enabled: they are not needed by this application's current single-region,
+single-library scale or product surface. Production Postgres/Redis replication can be introduced
+by replacing the local services with managed replicas.
+
 ### Import your music folder
 
 ```bash

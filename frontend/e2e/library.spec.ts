@@ -54,6 +54,11 @@ test("playlists, likes, follow, and lyrics", async ({ page }) => {
 
   // --- playlists: create, add a track, reorder, rename ------------------------------------------
   await page.getByRole("link", { name: "Playlists" }).first().click();
+  await expect(page.getByTestId("liked-songs-card")).toBeVisible();
+  await page.getByTestId("liked-songs-card").click();
+  await expect(page.getByTestId("page-title")).toHaveText("Liked songs");
+  await expect(page.getByTestId("track-row")).toHaveCount(1);
+  await page.getByRole("link", { name: "Playlists" }).first().click();
   await page.getByTestId("new-playlist-toggle").click();
   await page.getByTestId("new-playlist-name").fill("E2E Mix");
   await page.getByTestId("new-playlist-submit").click();

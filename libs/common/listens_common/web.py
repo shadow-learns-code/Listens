@@ -8,7 +8,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .config import Settings, get_settings
-from .security import decode_token
+from .security import access_token_is_current, decode_token
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -16,6 +16,7 @@ _bearer = HTTPBearer(auto_error=False)
 def current_user_id(
     creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     settings: Settings = Depends(get_settings),
+    r: redis.Redis = Depends(get_redis),
 ) -> uuid.UUID:
     """Stateless check of the access JWT (signature + expiry), no DB or network call."""
     unauthorized = HTTPException(
@@ -24,7 +25,11 @@ def current_user_id(
     if creds is None:
         raise unauthorized
     try:
-        return uuid.UUID(decode_token(settings, creds.credentials, "access")["sub"])
+        payload = decode_token(settings, creds.credentials, "access")
+        user_id = uuid.UUID(payload["sub"])
+        if not access_token_is_current(r, user_id, payload):
+            raise unauthorized
+        return user_id
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized from None
 

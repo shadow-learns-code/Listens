@@ -4,20 +4,24 @@ import Link from "next/link";
 import { TrackRowsSkeleton } from "@/components/Loaders";
 import { useEffect, useState } from "react";
 import Cover from "@/components/Cover";
-import { PlusIcon } from "@/components/icons";
+import { HeartIcon, PlusIcon } from "@/components/icons";
 import { get, post } from "@/lib/api";
-import type { Playlist } from "@/lib/types";
+import type { Playlist, Track } from "@/lib/types";
 import { usePlayer } from "@/store/player";
 
 export default function PlaylistsPage() {
   const [playlists, setPlaylists] = useState<Playlist[] | null>(null);
+  const [liked, setLiked] = useState<Track[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const defaultPlaylistPublic = usePlayer((s) => s.defaultPlaylistPublic);
 
-  const refresh = () => get<Playlist[]>("/api/catalogue/playlists/mine").then(setPlaylists).catch((e) => setError(e.message));
+  const refresh = () => {
+    get<Playlist[]>("/api/catalogue/playlists/mine").then(setPlaylists).catch((e) => setError(e.message));
+    get<Track[]>("/api/catalogue/likes").then(setLiked).catch(() => setLiked([]));
+  };
   useEffect(() => { refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function create(e: React.FormEvent) {
@@ -69,8 +73,25 @@ export default function PlaylistsPage() {
       {playlists && playlists.length === 0 && (
         <div className="rounded-xl border border-dashed border-line p-8 text-center text-muted">No playlists yet. Create one to get started.</div>
       )}
-      {playlists && playlists.length > 0 && (
+      {playlists && (
         <ul data-testid="playlist-list" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <li>
+            <Link
+              href="/liked"
+              data-testid="liked-songs-card"
+              className="glass-card flex items-center gap-3 rounded-2xl border border-line bg-panel p-3 transition-colors hover:border-accent hover:bg-raise"
+            >
+              <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent">
+                <HeartIcon weight="fill" width={28} height={28} />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate font-medium">Liked songs</div>
+                <div className="text-xs text-muted">
+                  {liked === null ? "Loading…" : `${liked.length} track${liked.length === 1 ? "" : "s"}`}
+                </div>
+              </div>
+            </Link>
+          </li>
           {playlists.map((p) => (
             <li key={p.id}>
               <Link href={`/playlist/${p.id}`} data-testid="playlist-card" className="glass-card flex items-center gap-3 rounded-2xl border border-line bg-panel p-3 transition-colors hover:border-accent hover:bg-raise">

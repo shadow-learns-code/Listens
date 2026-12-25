@@ -19,6 +19,7 @@ from listens_common.models import PlayEvent
 log = logging.getLogger("events")
 
 STREAM = "jobs:events"
+DLQ_STREAM = "jobs:events:dlq"
 GROUP = "events-consumers"
 CLAIM_IDLE_MS = 5 * 60 * 1000
 BLOCK_MS = 5000
@@ -65,6 +66,7 @@ def handle_message(r: Redis, sessions: sessionmaker, msg_id: str, fields: dict) 
             r.xadd(STREAM, {**fields, "attempt": str(attempt + 1)})
         else:
             log.error("dropping event %s after %d attempts: %r", msg_id, MAX_ATTEMPTS, fields)
+            r.xadd(DLQ_STREAM, {**fields, "attempt": str(MAX_ATTEMPTS), "error": "max attempts exceeded"})
     r.xack(STREAM, GROUP, msg_id)
     r.xdel(STREAM, msg_id)
 
