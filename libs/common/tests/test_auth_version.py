@@ -10,6 +10,7 @@ from listens_common.security import (
     ensure_auth_version,
     rotate_auth_version,
 )
+from listens_common.web import current_user_id
 
 
 def test_auth_version_revokes_pre_reset_access_tokens():
@@ -27,3 +28,7 @@ def test_auth_version_revokes_pre_reset_access_tokens():
 
     new_token, _, _ = create_token(settings, user_id, "access", auth_version=new_version)
     assert access_token_is_current(r, user_id, decode_token(settings, new_token, "access"))
+
+
+def test_shared_web_dependency_imports():
+    assert callable(current_user_id)

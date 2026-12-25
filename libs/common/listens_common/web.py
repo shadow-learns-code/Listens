@@ -13,12 +13,17 @@ from .security import access_token_is_current, decode_token
 _bearer = HTTPBearer(auto_error=False)
 
 
+@lru_cache
+def get_redis() -> redis.Redis:
+    return redis.Redis.from_url(get_settings().redis_url, decode_responses=True)
+
+
 def current_user_id(
     creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     settings: Settings = Depends(get_settings),
     r: redis.Redis = Depends(get_redis),
 ) -> uuid.UUID:
-    """Stateless check of the access JWT (signature + expiry), no DB or network call."""
+    """Check access JWT signature/expiry and the server-side auth version."""
     unauthorized = HTTPException(
         status.HTTP_401_UNAUTHORIZED, "Invalid or expired token", headers={"WWW-Authenticate": "Bearer"}
     )
@@ -33,7 +38,3 @@ def current_user_id(
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized from None
 
-
-@lru_cache
-def get_redis() -> redis.Redis:
-    return redis.Redis.from_url(get_settings().redis_url, decode_responses=True)
