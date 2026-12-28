@@ -5,13 +5,16 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
 import android.media.MediaMetadata;
+import android.media.AudioManager;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
@@ -59,6 +62,7 @@ public class PlaybackService extends Service {
     private String artworkUrl = "";
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
+    private BroadcastReceiver noisyReceiver;
     private final Runnable idleStop = this::goIdle;
 
     // ------------------------------------------------------------------------------------------------- entry points
@@ -100,6 +104,21 @@ public class PlaybackService extends Service {
         channel.setShowBadge(false);
         channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        noisyReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (!AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) return;
+                main.post(() -> {
+                    if (mediaActive() && media.optBoolean("playing")) send("pause", 0);
+                });
+            }
+        };
+        IntentFilter noisyFilter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(noisyReceiver, noisyFilter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(noisyReceiver, noisyFilter);
+        }
     }
 
     @Override
@@ -127,6 +146,10 @@ public class PlaybackService extends Service {
     public void onDestroy() {
         instance = null;
         main.removeCallbacks(idleStop);
+        if (noisyReceiver != null) {
+            unregisterReceiver(noisyReceiver);
+            noisyReceiver = null;
+        }
         releaseLocks();
         if (session != null) {
             session.release();

@@ -8,7 +8,8 @@ offline page. See the main README ("Android app") for how it talks to the site.
 app/src/main/java/com/shadowlistens/app/
   MainActivity.java     the WebView, insets, file picker, JS dialogs, back button, injects assets/native-shim.js
   NativeBridge.java     window.NativeApp for the page (updatePlayback, updateUpload, retry, version)
-  PlaybackService.java  foreground service: MediaSession, notification, wake + Wi-Fi locks, upload progress
+  PlaybackService.java  foreground service: MediaSession, notification, wake + Wi-Fi locks, upload progress,
+                        pauses playback when wired/Bluetooth audio becomes noisy (headphones disconnected)
 app/src/main/assets/
   native-shim.js        works with any site version: reads the page's player, presses its buttons
   offline.html          shown when the site cannot be reached (retries by itself)

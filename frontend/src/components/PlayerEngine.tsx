@@ -5,6 +5,7 @@ import { creditText } from "@/lib/credit";
 import Hls, { type Level } from "hls.js";
 import { useEffect, useRef } from "react";
 import { recordEvent } from "@/lib/events";
+import { outputDeviceIds, removedOutputDevices } from "@/lib/audioDevices";
 import { getStreamUrl, invalidateStreamUrl, prefetchTrack } from "@/lib/stream";
 import { currentTrack, hydratePlayerPrefs, type Quality, usePlayer } from "@/store/player";
 
@@ -171,6 +172,33 @@ export default function PlayerEngine() {
       for (const [ev, fn] of Object.entries(handlers)) audio.removeEventListener(ev, fn);
       hlsRef.current?.destroy();
       audio.pause();
+    };
+  }, []);
+
+  // Some browsers keep the <audio> element alive when a wired/Bluetooth output disappears.
+  // Compare output-device snapshots and pause only when a previously present output vanished.
+  useEffect(() => {
+    const media = navigator.mediaDevices;
+    if (!media?.enumerateDevices) return;
+    let previous: Set<string> | null = null;
+    let cancelled = false;
+    const snapshot = async () => {
+      try {
+        const current = outputDeviceIds(await media.enumerateDevices());
+        if (cancelled) return;
+        if (previous && removedOutputDevices(previous, current).length && usePlayer.getState().playing) {
+          usePlayer.getState().setPlaying(false);
+        }
+        previous = current;
+      } catch (error) {
+        console.warn("Could not inspect audio output devices", error);
+      }
+    };
+    media.addEventListener("devicechange", snapshot);
+    snapshot();
+    return () => {
+      cancelled = true;
+      media.removeEventListener("devicechange", snapshot);
     };
   }, []);
 
